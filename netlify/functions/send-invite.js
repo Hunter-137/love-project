@@ -6,11 +6,16 @@ export const handler = async (event) => {
     return json(405, { error: 'Method not allowed' })
   }
 
-  const token = process.env.TELEGRAM_BOT_TOKEN
-  const chatId = process.env.TELEGRAM_CHAT_ID
+  // .trim() — на случай лишних пробелов/переноса строки при копировании в дашборд
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
+  const chatId = process.env.TELEGRAM_CHAT_ID?.trim()
   if (!token || !chatId) {
     console.error('TELEGRAM_BOT_TOKEN или TELEGRAM_CHAT_ID не заданы')
-    return json(500, { error: 'Telegram credentials are not configured' })
+    return json(500, {
+      error: 'Telegram credentials are not configured',
+      hasToken: Boolean(token),
+      hasChatId: Boolean(chatId),
+    })
   }
 
   let data
@@ -38,10 +43,16 @@ export const handler = async (event) => {
       body: JSON.stringify({ chat_id: chatId, text }),
     })
 
-    if (!res.ok) {
-      const detail = await res.text()
-      console.error('Telegram API error:', res.status, detail)
-      return json(502, { error: 'Telegram API error' })
+    const payload = await res.json().catch(() => ({}))
+    if (!res.ok || payload.ok === false) {
+      // description приходит от Telegram (напр. "Unauthorized", "chat not found").
+      // Токен здесь НЕ светим — только текст ошибки.
+      console.error('Telegram API error:', res.status, payload)
+      return json(502, {
+        error: 'Telegram API error',
+        error_code: payload.error_code,
+        description: payload.description,
+      })
     }
 
     return json(200, { ok: true })
